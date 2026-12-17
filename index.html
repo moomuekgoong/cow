@@ -320,6 +320,102 @@
 
   <script>
     // =========================================================================
+    // ค่าคงที่ (Constants) และตัวแปรอ้างอิง DOM
+    // =========================================================================
+    const API_URL = 'https://web.poecdn.com/api/endgame-castles/Conquerors%20of%20Wraeclast';
+    const AUTO_REFRESH_SECONDS = 300; // 5 นาที
+
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+    const loadingOverlay = document.getElementById('loadingOverlay');
+    const errorBanner = document.getElementById('errorBanner');
+    const errorTitle = document.getElementById('errorTitle');
+    const errorMessage = document.getElementById('errorMessage');
+    const refreshIcon = document.getElementById('refreshIcon');
+    const hoverTooltip = document.getElementById('hoverTooltip');
+    const detailPanel = document.getElementById('detailPanel');
+
+    // =========================================================================
+    // สถานะของแอปพลิเคชัน (Application State)
+    // =========================================================================
+    const state = {
+      castles: [],
+      castleMap: new Map(),
+      bounds: { minX: 0, maxX: 100, minY: 0, maxY: 100 },
+      camX: 0,
+      camY: 0,
+      zoom: 12,
+      minZoom: 0.5,
+      maxZoom: 80,
+      filter: 'all',
+      isFetching: false,
+      countdown: AUTO_REFRESH_SECONDS,
+      hoveredCastle: null,
+      selectedCastle: null,
+      isDragging: false,
+      dragMoved: false,
+      lastPointerX: 0,
+      lastPointerY: 0,
+      lastPinchDist: null
+    };
+
+    // =========================================================================
+    // ฟังก์ชันช่วยเหลือ (Helper Functions)
+    // =========================================================================
+    function getFactionStyle(faction) {
+      switch (faction) {
+        case 'Ezomyte':
+          return { fill: '#3b82f6', glow: 'rgba(59, 130, 246, 0.7)', bg: 'rgba(59, 130, 246, 0.15)', text: '#93c5fd', border: 'rgba(59, 130, 246, 0.45)' };
+        case 'Maraketh':
+          return { fill: '#f59e0b', glow: 'rgba(245, 158, 11, 0.7)', bg: 'rgba(245, 158, 11, 0.15)', text: '#fcd34d', border: 'rgba(245, 158, 11, 0.45)' };
+        case 'Karui':
+          return { fill: '#ef4444', glow: 'rgba(239, 68, 68, 0.7)', bg: 'rgba(239, 68, 68, 0.15)', text: '#fca5a5', border: 'rgba(239, 68, 68, 0.45)' };
+        default:
+          return { fill: '#a1a1aa', glow: 'rgba(161, 161, 170, 0.5)', bg: 'rgba(161, 161, 170, 0.15)', text: '#e4e4e7', border: 'rgba(161, 161, 170, 0.4)' };
+      }
+    }
+
+    function worldToScreen(wx, wy) {
+      const cx = canvas.clientWidth / 2;
+      const cy = canvas.clientHeight / 2;
+      return {
+        x: (wx - state.camX) * state.zoom + cx,
+        y: (wy - state.camY) * state.zoom + cy
+      };
+    }
+
+    function screenToWorld(sx, sy) {
+      const cx = canvas.clientWidth / 2;
+      const cy = canvas.clientHeight / 2;
+      return {
+        x: (sx - cx) / state.zoom + state.camX,
+        y: (sy - cy) / state.zoom + state.camY
+      };
+    }
+
+    function castleMatchesFilter(c) {
+      if (state.filter === 'all') return true;
+      if (state.filter === 'UnderAttack') return c.flags?.UnderAttack === true;
+      return c.faction === state.filter;
+    }
+
+    function formatDateTime(isoStr) {
+      if (!isoStr) return '-';
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return isoStr;
+      return d.toLocaleString('th-TH', {
+        day: '2-digit', month: '2-digit', year: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+    }
+
+    function formatCountdown(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    // =========================================================================
     // ดึงข้อมูลจาก API (Fetch Data พร้อม CORS Proxy Fallback)
     // =========================================================================
     async function fetchWithFallback(url) {
