@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>แผนที่ปราสาท Conquerors of Wraeclast - Path of Exile 2</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Sarabun & Cinzel (สำหรับสไตล์แฟนตาซี) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Sarabun', 'Inter', 'sans-serif'],
+            display: ['Cinzel', 'Sarabun', 'serif'],
+          },
+          colors: {
+            poe: {
+              bg: '#09090b',
+              panel: '#121215',
+              border: '#27272a',
+              gold: '#c8a86b',
+              ezomyte: '#3b82f6',
+              maraketh: '#f59e0b',
+              karui: '#ef4444',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* สไตล์พื้นฐานสำหรับ Dark Theme และบรรยากาศ Path of Exile 2 */
+    body {
+      background-color: #09090b;
+      color: #e4e4e7;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    /* พื้นหลังตารางจางๆ ให้ความรู้สึกเหมือนแผนที่ยุทธศาสตร์ */
+    .map-bg {
+      background-color: #0b0b0e;
+      background-image:
+        radial-gradient(circle at 50% 50%, rgba(200, 168, 107, 0.05) 0%, transparent 70%),
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 100% 100%, 40px 40px, 40px 40px;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #121215;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #3f3f46;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #52525b;
+    }
+
+    /* Canvas cursor */
+    #mapCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    #mapCanvas:active {
+      cursor: grabbing;
+    }
+
+    /* เอฟเฟกต์เรืองแสงสำหรับปุ่มที่ถูกเลือก */
+    .filter-active {
+      box-shadow: 0 0 12px rgba(200, 168, 107, 0.25);
+      border-color: #c8a86b !important;
+      background-color: rgba(200, 168, 107, 0.12) !important;
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col font-sans select-none">
+
+  <!-- แถบส่วนหัวและสรุปสถิติ (Header & Summary Bar) -->
+  <header class="z-20 bg-poe-panel/95 backdrop-blur-md border-b border-poe-border px-3 sm:px-5 py-2.5 flex flex-col gap-2.5 shadow-xl shrink-0">
+    <!-- แถวบน: ชื่อแอป + สถานะอัปเดต + ปุ่ม Refresh -->
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500/20 to-red-900/30 border border-poe-gold/50 flex items-center justify-center shrink-0">
+          <!-- ไอคอนปราสาท SVG -->
+          <svg class="w-5 h-5 text-poe-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 21h18"/>
+            <path d="M5 21V7l3-2 3 2v14"/>
+            <path d="M13 21V7l3-2 3 2v14"/>
+            <path d="M9 21v-4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v4"/>
+            <path d="M5 10h6"/>
+            <path d="M13 10h6"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display text-sm sm:text-base font-bold text-poe-gold tracking-wide leading-tight">
+            Conquerors of Wraeclast
+          </h1>
+          <p class="text-[11px] sm:text-xs text-zinc-400">
+            แผนที่สถานะปราสาท Endgame • Path of Exile 2
+          </p>
+        </div>
+      </div>
+
+      <!-- สถานะเวลาอัปเดต & ปุ่ม Refresh -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="text-right hidden sm:block">
+          <div class="text-[11px] text-zinc-400">
+            อัปเดตล่าสุด: <span id="lastUpdateText" class="text-zinc-200 font-medium">-</span>
+          </div>
+          <div class="text-[10px] text-zinc-500">
+            รีเฟรชอัตโนมัติใน <span id="countdownText" class="text-poe-gold font-mono">05:00</span>
+          </div>
+        </div>
+
+        <button id="refreshBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-zinc-700 text-xs font-medium text-zinc-100 transition cursor-pointer">
+          <svg id="refreshIcon" class="w-3.5 h-3.5 text-poe-gold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/>
+            <path d="M21 3v5h-5"/>
+          </svg>
+          <span>รีเฟรช</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- แถวล่าง: สถิติและตัวกรอง (Summary & Filters) -->
+    <div class="flex items-center justify-between gap-2 overflow-x-auto pb-0.5">
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- ทั้งหมด -->
+        <button data-filter="all" class="filter-btn filter-active flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700/80 hover:border-zinc-500 text-xs transition cursor-pointer">
+          <span class="w-2 h-2 rounded-full bg-poe-gold"></span>
+          <span class="text-zinc-200">ทั้งหมด</span>
+          <span id="countAll" class="px-1.5 py-0.5 rounded bg-zinc-800 text-[11px] font-mono text-zinc-100">0</span>
+        </button>
+
+        <!-- Ezomyte -->
+        <button data-filter="Ezomyte" class="filter-btn flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700/80 hover:border-blue-500/70 text-xs transition cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-poe-ezomyte shadow-[0_0_6px_#3b82f6]"></span>
+          <span class="text-blue-200">Ezomyte</span>
+          <span id="countEzomyte" class="px-1.5 py-0.5 rounded bg-blue-500/15 text-[11px] font-mono text-blue-300">0</span>
+        </button>
+
+        <!-- Maraketh -->
+        <button data-filter="Maraketh" class="filter-btn flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700/80 hover:border-amber-500/70 text-xs transition cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-poe-maraketh shadow-[0_0_6px_#f59e0b]"></span>
+          <span class="text-amber-200">Maraketh</span>
+          <span id="countMaraketh" class="px-1.5 py-0.5 rounded bg-amber-500/15 text-[11px] font-mono text-amber-300">0</span>
+        </button>
+
+        <!-- Karui -->
+        <button data-filter="Karui" class="filter-btn flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700/80 hover:border-red-500/70 text-xs transition cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-poe-karui shadow-[0_0_6px_#ef4444]"></span>
+          <span class="text-red-200">Karui</span>
+          <span id="countKarui" class="px-1.5 py-0.5 rounded bg-red-500/15 text-[11px] font-mono text-red-300">0</span>
+        </button>
+
+        <!-- กำลังถูกโจมตี -->
+        <button data-filter="UnderAttack" class="filter-btn flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700/80 hover:border-rose-500/70 text-xs transition cursor-pointer">
+          <span class="relative flex h-2.5 w-2.5">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
+          </span>
+          <span class="text-rose-200">ถูกโจมตี</span>
+          <span id="countUnderAttack" class="px-1.5 py-0.5 rounded bg-rose-500/20 text-[11px] font-mono text-rose-300">0</span>
+        </button>
+      </div>
+
+      <!-- แถบเวลาอัปเดตสำหรับหน้าจอมือถือ -->
+      <div class="sm:hidden text-[10px] text-zinc-400 shrink-0 pl-2">
+        รีเฟรช: <span id="countdownTextMobile" class="text-poe-gold font-mono">05:00</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- พื้นที่หลักสำหรับแผนที่ (Main Map Container) -->
+  <main class="relative flex-1 w-full overflow-hidden map-bg">
+    <!-- Canvas สำหรับวาดแผนที่ -->
+    <canvas id="mapCanvas"></canvas>
+
+    <!-- แบนเนอร์แจ้งเตือนเมื่อเกิด Error / CORS -->
+    <div id="errorBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-30 w-[92%] max-w-xl bg-red-950/90 backdrop-blur border border-red-500/60 rounded-xl p-3 shadow-2xl">
+      <div class="flex items-start gap-2.5">
+        <svg class="w-5 h-5 text-red-400 shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        <div class="flex-1 text-xs">
+          <div class="font-semibold text-red-200" id="errorTitle">ไม่สามารถดึงข้อมูลจาก API ได้</div>
+          <p class="text-red-300/90 mt-0.5 leading-relaxed" id="errorMessage"></p>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <button id="retryBtn" class="px-2.5 py-1 rounded-md bg-red-800/80 hover:bg-red-700 text-white text-[11px] font-medium transition cursor-pointer">ลองใหม่อีกครั้ง</button>
+            <button id="loadMockBtn" class="px-2.5 py-1 rounded-md bg-amber-700/80 hover:bg-amber-600 text-white text-[11px] font-medium transition cursor-pointer">ใช้ข้อมูลจำลอง (Demo)</button>
+            <button id="closeErrorBtn" class="px-2.5 py-1 rounded-md bg-zinc-800/80 hover:bg-zinc-700 text-zinc-200 text-[11px] transition cursor-pointer">ปิด</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Overlay กำลังโหลด -->
+    <div id="loadingOverlay" class="absolute inset-0 z-20 flex flex-col items-center justify-center bg-poe-bg/80 backdrop-blur-sm transition-opacity duration-300">
+      <div class="w-10 h-10 border-2 border-poe-gold/30 border-t-poe-gold rounded-full animate-spin mb-3"></div>
+      <p class="text-sm text-poe-gold font-medium">กำลังโหลดข้อมูลปราสาทจาก API...</p>
+      <p class="text-xs text-zinc-500 mt-1">web.poecdn.com</p>
+    </div>
+
+    <!-- ปุ่มควบคุมการซูมและรีเซ็ตมุมมอง (Zoom Controls) -->
+    <div class="absolute bottom-4 right-4 z-10 flex flex-col gap-1.5">
+      <button id="zoomInBtn" title="ซูมเข้า" class="w-9 h-9 rounded-lg bg-poe-panel/90 hover:bg-zinc-800 border border-poe-border text-zinc-200 flex items-center justify-center shadow-lg transition cursor-pointer">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button id="zoomOutBtn" title="ซูมออก" class="w-9 h-9 rounded-lg bg-poe-panel/90 hover:bg-zinc-800 border border-poe-border text-zinc-200 flex items-center justify-center shadow-lg transition cursor-pointer">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button id="resetViewBtn" title="รีเซ็ตมุมมองแผนที่" class="w-9 h-9 rounded-lg bg-poe-panel/90 hover:bg-zinc-800 border border-poe-border text-poe-gold flex items-center justify-center shadow-lg transition cursor-pointer">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+      </button>
+    </div>
+
+    <!-- คำอธิบายสัญลักษณ์ (Legend) มุมซ้ายล่าง -->
+    <div class="hidden md:flex absolute bottom-4 left-4 z-10 items-center gap-3 px-3 py-2 rounded-xl bg-poe-panel/90 backdrop-blur border border-poe-border text-[11px] text-zinc-400 shadow-lg">
+      <span>ลากเพื่อเลื่อน • เลื่อนลูกกลิ้งเมาส์เพื่อซูม • คลิกปราสาทเพื่อดูรายละเอียด</span>
+    </div>
+
+    <!-- Tooltip แบบลอยเมื่อเอาเมาส์ชี้ (Hover) -->
+    <div id="hoverTooltip" class="hidden pointer-events-none absolute z-20 w-56 rounded-xl bg-poe-panel/95 backdrop-blur-md border border-poe-border p-2.5 shadow-2xl text-xs transition-opacity duration-75">
+      <div class="flex items-center justify-between mb-1">
+        <span id="ttTitle" class="font-bold text-zinc-100">ปราสาท #0</span>
+        <span id="ttBadge" class="px-1.5 py-0.5 rounded text-[10px] font-semibold">Ezomyte</span>
+      </div>
+      <div id="ttAttack" class="hidden mb-1.5 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-semibold text-center">
+        กำลังถูกโจมตี!
+      </div>
+      <div class="space-y-0.5 text-[11px] text-zinc-300">
+        <div class="flex justify-between"><span class="text-zinc-500">ผู้ยึดครอง:</span><span id="ttAccount" class="truncate max-w-[120px]">-</span></div>
+        <div class="flex justify-between"><span class="text-zinc-500">พิกัด:</span><span id="ttCoords" class="font-mono">(0, 0)</span></div>
+        <div class="flex justify-between"><span class="text-zinc-500">พลังป้องกัน:</span><span id="ttStrength" class="font-mono">0%</span></div>
+        <div class="flex justify-between"><span class="text-zinc-500">Commanders:</span><span id="ttCommanders" class="font-mono">0</span></div>
+      </div>
+    </div>
+
+    <!-- แผงรายละเอียดปราสาทเมื่อคลิกเลือก (Detail Panel) -->
+    <aside id="detailPanel" class="hidden absolute top-3 right-3 z-20 w-[calc(100%-1.5rem)] sm:w-80 rounded-2xl bg-poe-panel/95 backdrop-blur-md border border-poe-gold/40 shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-poe-border flex items-center justify-between bg-zinc-900/60">
+        <div>
+          <h2 id="dpTitle" class="font-display text-base font-bold text-poe-gold">ปราสาท #0</h2>
+          <span id="dpFaction" class="inline-block mt-0.5 px-2 py-0.5 rounded-full text-[11px] font-semibold">Ezomyte</span>
+        </div>
+        <button id="closeDetailBtn" class="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white transition cursor-pointer" title="ปิดแผงรายละเอียด">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="p-4 space-y-3 text-xs">
+        <!-- แถบแจ้งเตือนหากถูกโจมตี -->
+        <div id="dpAttackAlert" class="hidden flex items-center gap-2 p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/50 text-rose-200">
+          <span class="relative flex h-3 w-3 shrink-0">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-3 w-3 bg-rose-500"></span>
+          </span>
+          <span class="font-semibold">ปราสาทนี้กำลังถูกโจมตี! (UnderAttack)</span>
+        </div>
+
+        <!-- พลังป้องกัน (Relative Strength Bar) -->
+        <div>
+          <div class="flex justify-between mb-1">
+            <span class="text-zinc-400">พลังป้องกันสัมพัทธ์ (Strength)</span>
+            <span id="dpStrengthText" class="font-mono font-semibold text-zinc-100">0%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-zinc-800 overflow-hidden">
+            <div id="dpStrengthBar" class="h-full rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- ตารางข้อมูล -->
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <div class="p-2.5 rounded-xl bg-zinc-900/80 border border-poe-border">
+            <div class="text-[10px] text-zinc-500">พิกัด (block_x, block_y)</div>
+            <div id="dpCoords" class="font-mono font-semibold text-zinc-200 mt-0.5">(0, 0)</div>
+          </div>
+          <div class="p-2.5 rounded-xl bg-zinc-900/80 border border-poe-border">
+            <div class="text-[10px] text-zinc-500">ผู้บัญชาการ (Commanders)</div>
+            <div id="dpCommanders" class="font-mono font-semibold text-zinc-200 mt-0.5">0</div>
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded-xl bg-zinc-900/80 border border-poe-border space-y-1.5">
+          <div class="flex justify-between gap-2">
+            <span class="text-zinc-500 shrink-0">บัญชีผู้ยึดครอง:</span>
+            <span id="dpAccount" class="text-zinc-100 font-medium truncate">-</span>
+          </div>
+          <div class="flex justify-between gap-2">
+            <span class="text-zinc-500 shrink-0">เวลายึดครอง:</span>
+            <span id="dpCaptured" class="text-zinc-300 text-right">-</span>
+          </div>
+        </div>
+
+        <!-- ปราสาทที่เชื่อมต่อกัน -->
+        <div>
+          <div class="text-[11px] text-zinc-400 mb-1.5">เชื่อมต่อกับปราสาทข้างเคียง:</div>
+          <div id="dpNeighbors" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    // =========================================================================
+    // ดึงข้อมูลจาก API (Fetch Data พร้อม CORS Proxy Fallback)
+    // =========================================================================
+    async function fetchWithFallback(url) {
+      const endpoints = [
+        { name: 'Direct API', url: url },
+        { name: 'CORSProxy.io', url: `https://corsproxy.io/?${encodeURIComponent(url)}` },
+        { name: 'AllOrigins', url: `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}` }
+      ];
+
+      let lastError = null;
+      for (const ep of endpoints) {
+        try {
+          const response = await fetch(ep.url, { cache: 'no-store' });
+          if (!response.ok) {
+            throw new Error(`${ep.name} HTTP ${response.status}`);
+          }
+          const data = await response.json();
+          if (data && Array.isArray(data.data)) {
+            return data;
+          }
+          throw new Error(`${ep.name} ส่งข้อมูลไม่ตรงรูปแบบ`);
+        } catch (err) {
+          lastError = err;
+          console.warn(`Fetch failed via ${ep.name}:`, err.message);
+        }
+      }
+      throw lastError || new Error('Failed to fetch from all endpoints');
+    }
+
+    function loadMockData() {
+      const factions = ['Ezomyte', 'Maraketh', 'Karui'];
+      const mockCastles = [
+        { index: 0, block_x: -2, block_y: 12, captured: new Date().toISOString(), faction: 'Ezomyte', account: 'DemoPlayer#1001', relative_strength: 0.75, commanders: 25, adjacent_castle_indices: [1, 2], flags: {} },
+        { index: 1, block_x: -8, block_y: 14, captured: new Date().toISOString(), faction: 'Maraketh', account: 'DemoPlayer#1002', relative_strength: 0.55, commanders: 5, adjacent_castle_indices: [0, 3], flags: {} },
+        { index: 2, block_x: 7, block_y: 10, captured: new Date().toISOString(), faction: 'Ezomyte', account: 'DemoPlayer#1003', relative_strength: 0.29, commanders: 16, adjacent_castle_indices: [0, 4], flags: {} },
+        { index: 3, block_x: -14, block_y: 3, captured: new Date().toISOString(), faction: 'Karui', account: 'DemoPlayer#1004', relative_strength: 0.78, commanders: 1, adjacent_castle_indices: [1, 5], flags: {} },
+        { index: 4, block_x: 8, block_y: 4, captured: new Date().toISOString(), faction: 'Karui', account: 'DemoPlayer#1005', relative_strength: 0.49, commanders: 88, adjacent_castle_indices: [2, 5], flags: { UnderAttack: true } },
+        { index: 5, block_x: 0, block_y: 0, captured: new Date().toISOString(), faction: 'Maraketh', account: 'DemoPlayer#1006', relative_strength: 0.9, commanders: 120, adjacent_castle_indices: [3, 4], flags: {} }
+      ];
+      const payload = { data: mockCastles, meta: { last_update: new Date().toISOString() } };
+      errorBanner.classList.add('hidden');
+      processCastleData(payload);
+      fitMapToScreen();
+    }
+
+    async function fetchCastleData(isInitial = false) {
+      if (state.isFetching) return;
+      state.isFetching = true;
+      refreshIcon.classList.add('animate-spin');
+
+      if (isInitial) {
+        loadingOverlay.classList.remove('hidden', 'opacity-0');
+      }
+
+      try {
+        const payload = await fetchWithFallback(API_URL);
+
+        errorBanner.classList.add('hidden');
+        processCastleData(payload);
+
+        if (isInitial) {
+          fitMapToScreen();
+        }
+      } catch (err) {
+        console.error('Fetch error:', err);
+        errorTitle.textContent = 'ไม่สามารถดึงข้อมูลจาก API ได้';
+        errorMessage.textContent =
+          `เกิดข้อผิดพลาด: ${err.message} — เบราว์เซอร์บล็อกการเข้าถึงเนื่องจาก CORS หรือเครือข่าย คุณสามารถกด "ใช้ข้อมูลจำลอง (Demo)" เพื่อทดสอบแผนที่ได้ทันที`;
+        errorBanner.classList.remove('hidden');
+      } finally {
+        state.isFetching = false;
+        state.countdown = AUTO_REFRESH_SECONDS;
+        refreshIcon.classList.remove('animate-spin');
+        loadingOverlay.classList.add('opacity-0');
+        setTimeout(() => loadingOverlay.classList.add('hidden'), 300);
+      }
+    }
+
+    function processCastleData(payload) {
+      state.castles = payload.data;
+      state.castleMap.clear();
+
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      const counts = { Ezomyte: 0, Maraketh: 0, Karui: 0, UnderAttack: 0 };
+
+      for (const c of state.castles) {
+        state.castleMap.set(c.index, c);
+        if (c.block_x < minX) minX = c.block_x;
+        if (c.block_x > maxX) maxX = c.block_x;
+        if (c.block_y < minY) minY = c.block_y;
+        if (c.block_y > maxY) maxY = c.block_y;
+
+        if (counts[c.faction] !== undefined) counts[c.faction]++;
+        if (c.flags?.UnderAttack === true) counts.UnderAttack++;
+      }
+
+      if (minX === Infinity) {
+        minX = 0; maxX = 100; minY = 0; maxY = 100;
+      }
+      state.bounds = { minX, maxX, minY, maxY };
+
+      // อัปเดตตัวเลขสถิติบนแถบ Summary Bar
+      document.getElementById('countAll').textContent = state.castles.length;
+      document.getElementById('countEzomyte').textContent = counts.Ezomyte;
+      document.getElementById('countMaraketh').textContent = counts.Maraketh;
+      document.getElementById('countKarui').textContent = counts.Karui;
+      document.getElementById('countUnderAttack').textContent = counts.UnderAttack;
+
+      const lastUpdate = payload.meta?.last_update;
+      document.getElementById('lastUpdateText').textContent = formatDateTime(lastUpdate);
+
+      // อัปเดตแผงรายละเอียดถ้ามีปราสาทที่เปิดค้างไว้อยู่
+      if (state.selectedCastle) {
+        const updated = state.castleMap.get(state.selectedCastle.index);
+        if (updated) {
+          state.selectedCastle = updated;
+          updateDetailPanel(updated);
+        }
+      }
+    }
+
+    // จัดมุมมองแผนที่ให้พอดีกับหน้าจอ
+    function fitMapToScreen() {
+      const { minX, maxX, minY, maxY } = state.bounds;
+      const width = Math.max(maxX - minX, 1);
+      const height = Math.max(maxY - minY, 1);
+      const padX = width * 0.16;
+      const padY = height * 0.16;
+
+      state.camX = (minX + maxX) / 2;
+      state.camY = (minY + maxY) / 2;
+
+      const zoomX = canvas.clientWidth / (width + padX * 2);
+      const zoomY = canvas.clientHeight / (height + padY * 2);
+      state.zoom = Math.max(state.minZoom, Math.min(state.maxZoom, Math.min(zoomX, zoomY)));
+    }
+
+    // =========================================================================
+    // ปรับขนาด Canvas ให้คมชัดบนหน้าจอ Retina/HiDPI
+    // =========================================================================
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const parent = canvas.parentElement;
+      const w = parent.clientWidth;
+      const h = parent.clientHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    // =========================================================================
+    // วาดแผนที่แบบ Animation Loop (Canvas Rendering)
+    // =========================================================================
+    function render(timestamp) {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+
+      if (state.castles.length > 0) {
+        const pulse = (Math.sin(timestamp / 260) + 1) / 2; // 0 -> 1 สำหรับเอฟเฟกต์กระพริบ
+        const drawnEdges = new Set();
+
+        // 1. วาดเส้นเชื่อมระหว่างปราสาท (Edges)
+        ctx.lineCap = 'round';
+        for (const c of state.castles) {
+          if (!Array.isArray(c.adjacent_castle_indices)) continue;
+          const p1 = worldToScreen(c.block_x, c.block_y);
+          const cMatch = castleMatchesFilter(c);
+
+          for (const adjIdx of c.adjacent_castle_indices) {
+            const key = c.index < adjIdx ? `${c.index}-${adjIdx}` : `${adjIdx}-${c.index}`;
+            if (drawnEdges.has(key)) continue;
+            drawnEdges.add(key);
+
+            const neighbor = state.castleMap.get(adjIdx);
+            if (!neighbor) continue;
+            const p2 = worldToScreen(neighbor.block_x, neighbor.block_y);
+
+            const nMatch = castleMatchesFilter(neighbor);
+            const isSelectedEdge =
+              state.selectedCastle &&
+              (state.selectedCastle.index === c.index || state.selectedCastle.index === neighbor.index);
+
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+
+            if (isSelectedEdge) {
+              ctx.strokeStyle = 'rgba(200, 168, 107, 0.85)';
+              ctx.lineWidth = 2.2;
+            } else if (cMatch && nMatch) {
+              if (c.faction === neighbor.faction) {
+                const fs = getFactionStyle(c.faction);
+                ctx.strokeStyle = fs.fill + '55';
+                ctx.lineWidth = 1.4;
+              } else {
+                // แนวรบระหว่างสองฝ่าย
+                ctx.strokeStyle = 'rgba(228, 228, 231, 0.28)';
+                ctx.lineWidth = 1.3;
+              }
+            } else {
+              ctx.strokeStyle = 'rgba(113, 113, 122, 0.1)';
+              ctx.lineWidth = 1;
+            }
+            ctx.stroke();
+          }
+        }
+
+        // 2. วาดโหนดปราสาท (Nodes)
+        const baseRadius = Math.max(5.5, Math.min(13, 6.5 + Math.log2(state.zoom + 1) * 2.2));
+
+        for (const c of state.castles) {
+          const p = worldToScreen(c.block_x, c.block_y);
+          // ข้ามการวาดหากอยู่นอกจอไกลเกินไป
+          if (p.x < -50 || p.x > w + 50 || p.y < -50 || p.y > h + 50) continue;
+
+          const match = castleMatchesFilter(c);
+          const style = getFactionStyle(c.faction);
+          const isUnderAttack = c.flags?.UnderAttack === true;
+          const isHovered = state.hoveredCastle?.index === c.index;
+          const isSelected = state.selectedCastle?.index === c.index;
+
+          // คำนวณขนาดเล็กน้อยตามค่า relative_strength
+          const strengthBonus = (typeof c.relative_strength === 'number' ? c.relative_strength : 0.5) * 3;
+          const radius = baseRadius + strengthBonus + (isHovered || isSelected ? 2.5 : 0);
+
+          ctx.save();
+          ctx.globalAlpha = match || isSelected || isHovered ? 1 : 0.18;
+
+          // วงแหวนกระพริบแจ้งเตือนสำหรับปราสาทที่กำลังถูกโจมตี
+          if (isUnderAttack) {
+            const ringRadius = radius + 4 + pulse * 14;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, ringRadius, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(244, 63, 94, ${0.85 - pulse * 0.7})`;
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+
+            // วงแหวนเรืองแสงชั้นใน
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, radius + 3.5, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255, 228, 230, 0.9)';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          }
+
+          // วงแหวนเมื่อถูกเลือก (Selected)
+          if (isSelected) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, radius + 5, 0, Math.PI * 2);
+            ctx.strokeStyle = '#c8a86b';
+            ctx.lineWidth = 2.2;
+            ctx.stroke();
+          }
+
+          // เงาเรืองแสงของฝ่าย
+          ctx.shadowColor = isUnderAttack ? 'rgba(244, 63, 94, 0.85)' : style.glow;
+          ctx.shadowBlur = isHovered || isSelected ? 18 : isUnderAttack ? 14 : 8;
+
+          // ตัวโหนดปราสาท
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+          ctx.fillStyle = style.fill;
+          ctx.fill();
+
+          ctx.shadowBlur = 0;
+          ctx.lineWidth = isHovered || isSelected ? 2 : 1.2;
+          ctx.strokeStyle = isHovered || isSelected ? '#ffffff' : 'rgba(9, 9, 11, 0.85)';
+          ctx.stroke();
+
+          // จุดกลางสีขาวเล็กๆ เพื่อให้ดูมีมิติ
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(1.8, radius * 0.28), 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+          ctx.fill();
+
+          // แสดงหมายเลข index เมื่อซูมเข้าใกล้ หรือ Hover/Selected
+          if (state.zoom >= 1.6 || isHovered || isSelected) {
+            ctx.font = `${isSelected || isHovered ? 'bold ' : ''}10px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = '#09090b';
+            ctx.fillText(`#${c.index}`, p.x + 1, p.y + radius + 5);
+            ctx.fillStyle = isSelected ? '#c8a86b' : '#f4f4f5';
+            ctx.fillText(`#${c.index}`, p.x, p.y + radius + 4);
+          }
+
+          ctx.restore();
+        }
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    // =========================================================================
+    // ค้นหาปราสาทที่อยู่ใต้เคอร์เซอร์/นิ้ว (Hit Testing)
+    // =========================================================================
+    function findCastleAt(sx, sy) {
+      const hitRadius = 18;
+      let closest = null;
+      let closestDist = hitRadius;
+
+      for (const c of state.castles) {
+        const p = worldToScreen(c.block_x, c.block_y);
+        const dx = sx - p.x;
+        const dy = sy - p.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < closestDist) {
+          closestDist = dist;
+          closest = c;
+        }
+      }
+      return closest;
+    }
+
+    // =========================================================================
+    // Tooltip และ Detail Panel
+    // =========================================================================
+    function updateHoverTooltip(castle, clientX, clientY) {
+      if (!castle) {
+        hoverTooltip.classList.add('hidden');
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const style = getFactionStyle(castle.faction);
+      const strength = ((castle.relative_strength || 0) * 100).toFixed(1);
+
+      document.getElementById('ttTitle').textContent = `ปราสาท #${castle.index}`;
+      const badge = document.getElementById('ttBadge');
+      badge.textContent = castle.faction || 'Unknown';
+      badge.style.backgroundColor = style.bg;
+      badge.style.color = style.text;
+      badge.style.border = `1px solid ${style.border}`;
+
+      const ttAttack = document.getElementById('ttAttack');
+      if (castle.flags?.UnderAttack) {
+        ttAttack.classList.remove('hidden');
+      } else {
+        ttAttack.classList.add('hidden');
+      }
+
+      document.getElementById('ttAccount').textContent = castle.account || '-';
+      document.getElementById('ttCoords').textContent = `(${castle.block_x}, ${castle.block_y})`;
+      document.getElementById('ttStrength').textContent = `${strength}%`;
+      document.getElementById('ttCommanders').textContent = castle.commanders ?? 0;
+
+      // คำนวณตำแหน่งไม่ให้ล้นขอบจอ
+      let left = clientX - rect.left + 16;
+      let top = clientY - rect.top + 16;
+      const tipW = 224;
+      const tipH = 140;
+      if (left + tipW > rect.width - 10) left = clientX - rect.left - tipW - 14;
+      if (top + tipH > rect.height - 10) top = clientY - rect.top - tipH - 14;
+
+      hoverTooltip.style.left = `${Math.max(8, left)}px`;
+      hoverTooltip.style.top = `${Math.max(8, top)}px`;
+      hoverTooltip.classList.remove('hidden');
+    }
+
+    function updateDetailPanel(castle) {
+      if (!castle) {
+        detailPanel.classList.add('hidden');
+        return;
+      }
+      const style = getFactionStyle(castle.faction);
+      const strengthPct = Math.max(0, Math.min(100, (castle.relative_strength || 0) * 100));
+
+      document.getElementById('dpTitle').textContent = `ปราสาท #${castle.index}`;
+      const factionBadge = document.getElementById('dpFaction');
+      factionBadge.textContent = castle.faction || 'Unknown';
+      factionBadge.style.backgroundColor = style.bg;
+      factionBadge.style.color = style.text;
+      factionBadge.style.border = `1px solid ${style.border}`;
+
+      const alertBox = document.getElementById('dpAttackAlert');
+      if (castle.flags?.UnderAttack) {
+        alertBox.classList.remove('hidden');
+      } else {
+        alertBox.classList.add('hidden');
+      }
+
+      document.getElementById('dpStrengthText').textContent = `${strengthPct.toFixed(2)}%`;
+      const bar = document.getElementById('dpStrengthBar');
+      bar.style.width = `${strengthPct}%`;
+      bar.style.backgroundColor = style.fill;
+
+      document.getElementById('dpCoords').textContent = `(${castle.block_x}, ${castle.block_y})`;
+      document.getElementById('dpCommanders').textContent = castle.commanders ?? 0;
+      document.getElementById('dpAccount').textContent = castle.account || '-';
+      document.getElementById('dpCaptured').textContent = formatDateTime(castle.captured);
+
+      // แสดงปุ่มลัดไปยังปราสาทข้างเคียง
+      const neighborsEl = document.getElementById('dpNeighbors');
+      neighborsEl.innerHTML = '';
+      const adj = castle.adjacent_castle_indices || [];
+      if (adj.length === 0) {
+        neighborsEl.innerHTML = '<span class="text-zinc-500 text-[11px]">ไม่มีข้อมูล</span>';
+      } else {
+        for (const adjIdx of adj) {
+          const nb = state.castleMap.get(adjIdx);
+          const nbStyle = getFactionStyle(nb?.faction);
+          const btn = document.createElement('button');
+          btn.className = 'px-2 py-0.5 rounded-md text-[11px] font-mono border hover:brightness-125 transition cursor-pointer';
+          btn.style.backgroundColor = nbStyle.bg;
+          btn.style.color = nbStyle.text;
+          btn.style.borderColor = nbStyle.border;
+          btn.textContent = `#${adjIdx}`;
+          btn.addEventListener('click', () => {
+            if (nb) {
+              state.selectedCastle = nb;
+              state.camX = nb.block_x;
+              state.camY = nb.block_y;
+              updateDetailPanel(nb);
+            }
+          });
+          neighborsEl.appendChild(btn);
+        }
+      }
+
+      detailPanel.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // Event Listeners สำหรับเมาส์และสัมผัส (Pan, Zoom, Click, Hover)
+    // =========================================================================
+    canvas.addEventListener('mousedown', (e) => {
+      state.isDragging = true;
+      state.dragMoved = false;
+      state.lastPointerX = e.clientX;
+      state.lastPointerY = e.clientY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+
+      if (state.isDragging) {
+        const dx = e.clientX - state.lastPointerX;
+        const dy = e.clientY - state.lastPointerY;
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) state.dragMoved = true;
+        state.camX -= dx / state.zoom;
+        state.camY -= dy / state.zoom;
+        state.lastPointerX = e.clientX;
+        state.lastPointerY = e.clientY;
+        hoverTooltip.classList.add('hidden');
+        return;
+      }
+
+      // Hover detection เฉพาะเมื่อเมาส์อยู่ในพื้นที่ Canvas
+      if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
+        const hit = findCastleAt(sx, sy);
+        state.hoveredCastle = hit;
+        canvas.style.cursor = hit ? 'pointer' : 'grab';
+        updateHoverTooltip(hit, e.clientX, e.clientY);
+      } else {
+        state.hoveredCastle = null;
+        hoverTooltip.classList.add('hidden');
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (!state.isDragging) return;
+      state.isDragging = false;
+      if (!state.dragMoved) {
+        const rect = canvas.getBoundingClientRect();
+        const hit = findCastleAt(e.clientX - rect.left, e.clientY - rect.top);
+        state.selectedCastle = hit;
+        updateDetailPanel(hit);
+      }
+    });
+
+    // Zoom ด้วยลูกกลิ้งเมาส์โดยยึดตำแหน่งเคอร์เซอร์เป็นศูนย์กลาง
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const before = screenToWorld(sx, sy);
+
+      const factor = e.deltaY < 0 ? 1.15 : 0.87;
+      state.zoom = Math.max(state.minZoom, Math.min(state.maxZoom, state.zoom * factor));
+
+      const after = screenToWorld(sx, sy);
+      state.camX += before.x - after.x;
+      state.camY += before.y - after.y;
+    }, { passive: false });
+
+    // รองรับหน้าจอสัมผัส (Touch Pan & Pinch Zoom)
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 1) {
+        state.isDragging = true;
+        state.dragMoved = false;
+        state.lastPointerX = e.touches[0].clientX;
+        state.lastPointerY = e.touches[0].clientY;
+      } else if (e.touches.length === 2) {
+        state.isDragging = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        state.lastPinchDist = Math.hypot(dx, dy);
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1 && state.isDragging) {
+        const dx = e.touches[0].clientX - state.lastPointerX;
+        const dy = e.touches[0].clientY - state.lastPointerY;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) state.dragMoved = true;
+        state.camX -= dx / state.zoom;
+        state.camY -= dy / state.zoom;
+        state.lastPointerX = e.touches[0].clientX;
+        state.lastPointerY = e.touches[0].clientY;
+      } else if (e.touches.length === 2 && state.lastPinchDist) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        const factor = dist / state.lastPinchDist;
+        state.zoom = Math.max(state.minZoom, Math.min(state.maxZoom, state.zoom * factor));
+        state.lastPinchDist = dist;
+      }
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', (e) => {
+      if (e.touches.length < 2) state.lastPinchDist = null;
+      if (state.isDragging && !state.dragMoved && e.changedTouches.length === 1) {
+        const rect = canvas.getBoundingClientRect();
+        const t = e.changedTouches[0];
+        const hit = findCastleAt(t.clientX - rect.left, t.clientY - rect.top);
+        state.selectedCastle = hit;
+        updateDetailPanel(hit);
+      }
+      state.isDragging = false;
+    });
+
+    // =========================================================================
+    // ปุ่มควบคุม UI (Filters, Zoom Buttons, Refresh, Detail Close)
+    // =========================================================================
+    document.querySelectorAll('.filter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-btn').forEach((b) => b.classList.remove('filter-active'));
+        btn.classList.add('filter-active');
+        state.filter = btn.dataset.filter;
+      });
+    });
+
+    document.getElementById('zoomInBtn').addEventListener('click', () => {
+      state.zoom = Math.min(state.maxZoom, state.zoom * 1.25);
+    });
+
+    document.getElementById('zoomOutBtn').addEventListener('click', () => {
+      state.zoom = Math.max(state.minZoom, state.zoom * 0.8);
+    });
+
+    document.getElementById('resetViewBtn').addEventListener('click', fitMapToScreen);
+    document.getElementById('refreshBtn').addEventListener('click', () => fetchCastleData(false));
+    document.getElementById('retryBtn').addEventListener('click', () => fetchCastleData(true));
+    document.getElementById('loadMockBtn').addEventListener('click', loadMockData);
+    document.getElementById('closeErrorBtn').addEventListener('click', () => errorBanner.classList.add('hidden'));
+    document.getElementById('closeDetailBtn').addEventListener('click', () => {
+      state.selectedCastle = null;
+      detailPanel.classList.add('hidden');
+    });
+
+    window.addEventListener('resize', resizeCanvas);
+
+    // =========================================================================
+    // เริ่มต้นทำงานเมื่อโหลดหน้าเว็บ (Initialization)
+    // =========================================================================
+    window.onload = function () {
+      resizeCanvas();
+      fetchCastleData(true);
+      requestAnimationFrame(render);
+
+      // นับถอยหลังสำหรับ Auto-refresh ทุก 5 นาที
+      setInterval(() => {
+        if (state.isFetching) return;
+        state.countdown -= 1;
+        if (state.countdown <= 0) {
+          fetchCastleData(false);
+        }
+        const txt = formatCountdown(Math.max(0, state.countdown));
+        document.getElementById('countdownText').textContent = txt;
+        document.getElementById('countdownTextMobile').textContent = txt;
+      }, 1000);
+    };
+  </script>
+</body>
+</html>
